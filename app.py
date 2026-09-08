@@ -41,19 +41,20 @@ def calcular_jd_ut(data, hora, fuso):
     jd_ut = swe.julday(ano, mes, dia, hora_ut)
     return jd_ut, ano, mes, dia
 
-
 def planetas_e_casas(jd_ut, lat, lon):
     planetas_resultado = {}
     for nome, codigo in PLANETAS.items():
         posicao, _ = swe.calc_ut(jd_ut, codigo, FLAGS)
         grau_absoluto = posicao[0]
+        latitude_eclip = posicao[1]
         velocidade = posicao[3]
         signo, grau_no_signo = signo_da_posicao(grau_absoluto)
         planetas_resultado[nome] = {
             "grau_absoluto": round(grau_absoluto, 2),
             "signo": signo,
             "grau_no_signo": grau_no_signo,
-            "retrogrado": velocidade < 0
+            "retrogrado": velocidade < 0,
+            "latitude": round(latitude_eclip, 2)
         }
 
     cusps, ascmc = swe.houses(jd_ut, lat, lon, b'P')
