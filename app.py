@@ -41,20 +41,19 @@ def calcular_jd_ut(data, hora, fuso):
     jd_ut = swe.julday(ano, mes, dia, hora_ut)
     return jd_ut, ano, mes, dia
 
+
 def planetas_e_casas(jd_ut, lat, lon):
     planetas_resultado = {}
     for nome, codigo in PLANETAS.items():
         posicao, _ = swe.calc_ut(jd_ut, codigo, FLAGS)
         grau_absoluto = posicao[0]
-        latitude_eclip = posicao[1]
         velocidade = posicao[3]
         signo, grau_no_signo = signo_da_posicao(grau_absoluto)
         planetas_resultado[nome] = {
             "grau_absoluto": round(grau_absoluto, 2),
             "signo": signo,
             "grau_no_signo": grau_no_signo,
-            "retrogrado": velocidade < 0,
-            "latitude": round(latitude_eclip, 2)
+            "retrogrado": velocidade < 0
         }
 
     cusps, ascmc = swe.houses(jd_ut, lat, lon, b'P')
@@ -83,34 +82,27 @@ def longitude_corpo(jd_ut, corpo):
     return posicao[0]
 
 
-def sizigia_pre_natal(jd_nascimento):
-    """Encontra a última Lua Nova ou Lua Cheia antes do nascimento."""
-    sol_nasc = longitude_corpo(jd_nascimento, swe.SUN)
-    lua_nasc = longitude_corpo(jd_nascimento, swe.MOON)
-    fase = (lua_nasc - sol_nasc) % 360
+def sizigia_pre_natal(jd_referencia):
+    """Encontra a Lua Nova ou Lua Cheia mais recente antes de jd_referencia."""
+    RATE = 12.19075  # graus/dia, velocidade média relativa Lua-Sol
+
+    sol_ref = longitude_corpo(jd_referencia, swe.SUN)
+    lua_ref = longitude_corpo(jd_referencia, swe.MOON)
+    fase = (lua_ref - sol_ref) % 360
     alvo = 0.0 if fase < 180 else 180.0
     tipo = "Lua Nova" if alvo == 0.0 else "Lua Cheia"
 
-    def diferenca_sinalizada(jd):
+    graus_desde_evento = (fase - alvo) % 360
+    jd = jd_referencia - (graus_desde_evento / RATE)
+
+    for _ in range(8):
         sol = longitude_corpo(jd, swe.SUN)
         lua = longitude_corpo(jd, swe.MOON)
         diff = (lua - sol) % 360
-        return ((diff - alvo + 180) % 360) - 180
+        erro = ((diff - alvo + 180) % 360) - 180
+        jd = jd - (erro / RATE)
 
-    lo = jd_nascimento - 20
-    hi = jd_nascimento
-    if diferenca_sinalizada(lo) > 0:
-        lo = jd_nascimento - 32
-
-    for _ in range(60):
-        meio = (lo + hi) / 2
-        if diferenca_sinalizada(meio) > 0:
-            hi = meio
-        else:
-            lo = meio
-
-    jd_sizigia = (lo + hi) / 2
-    grau_absoluto = longitude_corpo(jd_sizigia, swe.MOON)
+    grau_absoluto = longitude_corpo(jd, swe.MOON)
     signo, grau_no_signo = signo_da_posicao(grau_absoluto)
 
     return {
@@ -118,7 +110,7 @@ def sizigia_pre_natal(jd_nascimento):
         "grau_absoluto": round(grau_absoluto, 2),
         "signo": signo,
         "grau_no_signo": grau_no_signo,
-        "jd_ut": round(jd_sizigia, 5)
+        "jd_ut": round(jd, 5)
     }
 
 
@@ -205,7 +197,6 @@ def revolucao():
         fuso = float(request.args.get('fuso', '0'))
         ano = int(request.args.get('ano', '0'))
 
-        # Coordenadas do local do aniversário (se não vierem, usa as de nascimento)
         lat_sr = float(request.args.get('lat_sr', lat))
         lon_sr = float(request.args.get('lon_sr', lon))
         fuso_sr = float(request.args.get('fuso_sr', fuso))
