@@ -162,6 +162,45 @@ def calcular_revolucao_solar(data_nasc, hora_nasc, lat_nasc, lon_nasc, fuso_nasc
     }
 
 
+def calcular_revolucao_lunar(data_nasc, hora_nasc, lat_nasc, lon_nasc, fuso_nasc, data_inicio):
+    """Primeiro retorno da Lua ao grau natal a partir de data_inicio (AAAA-MM-DD, 00:00 no fuso de nascimento).
+
+    O mapa do retorno é sempre no local de nascimento.
+    """
+    jd_natal, _, _, _ = calcular_jd_ut(data_nasc, hora_nasc, fuso_nasc)
+    lua_natal = longitude_corpo(jd_natal, swe.MOON)
+
+    jd_inicio_busca, _, _, _ = calcular_jd_ut(data_inicio, "00:00", fuso_nasc)
+    jd_retorno = swe.mooncross_ut(lua_natal, jd_inicio_busca, swe.FLG_MOSEPH)
+    sizigia = sizigia_pre_natal(jd_retorno)
+
+    planetas_resultado, casas_resultado, ascendente, meio_ceu = planetas_e_casas(jd_retorno, lat_nasc, lon_nasc)
+
+    ano_r, mes_r, dia_r, hora_ut_decimal = swe.revjul(jd_retorno)
+
+    # Data e hora locais (fuso de nascimento), arredondadas ao minuto já com a virada de dia/hora resolvida.
+    jd_local_min = round((jd_retorno + fuso_nasc / 24.0) * 1440) / 1440
+    ano_l, mes_l, dia_l, hora_local_decimal = swe.revjul(jd_local_min)
+    total_min = int(round(hora_local_decimal * 60))
+    h_local, m_local = divmod(total_min, 60)
+
+    return {
+        "sucesso": True,
+        "momento_exato": {
+            "data_utc": f"{ano_r:04d}-{mes_r:02d}-{dia_r:02d}",
+            "hora_utc": round(hora_ut_decimal, 4),
+            "data_local": f"{ano_l:04d}-{mes_l:02d}-{dia_l:02d}",
+            "hora_local": f"{h_local:02d}:{m_local:02d}",
+            "jd_ut": round(jd_retorno, 5)
+        },
+        "planetas": planetas_resultado,
+        "casas": casas_resultado,
+        "ascendente": ascendente,
+        "meio_ceu": meio_ceu,
+        "sizigia": sizigia
+    }
+
+
 @app.after_request
 def add_cors_headers(response):
     response.headers['Access-Control-Allow-Origin'] = '*'
@@ -206,6 +245,24 @@ def revolucao():
         resultado = calcular_revolucao_solar(
             data, hora, lat, lon, fuso, ano, lat_sr, lon_sr, fuso_sr
         )
+        return jsonify(resultado), 200
+    except Exception as e:
+        return jsonify({"sucesso": False, "erro": str(e)}), 400
+
+
+@app.route('/api/revolucao_lunar', methods=['GET', 'OPTIONS'])
+def revolucao_lunar():
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        data = request.args.get('data', '')
+        hora = request.args.get('hora', '')
+        lat = float(request.args.get('lat', '0'))
+        lon = float(request.args.get('lon', '0'))
+        fuso = float(request.args.get('fuso', '0'))
+        data_inicio = request.args.get('data_inicio', '')
+
+        resultado = calcular_revolucao_lunar(data, hora, lat, lon, fuso, data_inicio)
         return jsonify(resultado), 200
     except Exception as e:
         return jsonify({"sucesso": False, "erro": str(e)}), 400
