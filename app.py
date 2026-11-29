@@ -55,6 +55,8 @@ def planetas_e_casas(jd_ut, lat, lon):
             "signo": signo,
             "grau_no_signo": grau_no_signo,
             "retrogrado": velocidade < 0,
+            # velocidade em graus por dia (negativa = retrógrado): o site usa para saber quando o planeta está na estação (quase parado)
+            "velocidade": round(velocidade, 4),
             "latitude": round(latitude_eclip, 2)
         }
 
