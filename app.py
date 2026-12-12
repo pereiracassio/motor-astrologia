@@ -1,4 +1,5 @@
 from flask import Flask, request, jsonify
+import os
 import swisseph as swe
 
 app = Flask(__name__)
@@ -266,5 +267,75 @@ def revolucao_lunar():
 
         resultado = calcular_revolucao_lunar(data, hora, lat, lon, fuso, data_inicio)
         return jsonify(resultado), 200
+    except Exception as e:
+        return jsonify({"sucesso": False, "erro": str(e)}), 400
+
+
+# ---------------------------------------------------------------
+# Estrelas fixas (rota nova, não mexe em nada do resto)
+# O catálogo da Swiss Ephemeris (sefstars.txt) fica na pasta ephe/.
+# A busca é pela designação de Bayer (", alVir"), que não muda de grafia.
+# ---------------------------------------------------------------
+PASTA_EPHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ephe")
+
+# (nome em português / descrição, nome tradicional, designação no catálogo)
+ESTRELAS_FIXAS = [
+    ("Espiga", "Spica", "alVir"),
+    ("Lira", "Vega", "alLyr"),
+    ("Boca do Peixe Austral", "Fomalhaut", "alPsA"),
+    ("Cisne", "Deneb", "alCyg"),
+    ("Coroa Boreal", "Alphecca", "alCrB"),
+    ("Coração do Leão", "Regulus", "alLeo"),
+    ("Arcturo", "Arcturus", "alBoo"),
+    ("Águia", "Altair", "alAql"),
+    ("Antares", "Antares", "alSco"),
+    ("Extremidade da perna esquerda de Órion", "Rigel", "beOri"),
+    ("Meio do cinturão de Órion", "Alnilam", "epOri"),
+    ("Ombro direito do Auriga", "Menkalinan", "beAur"),
+    ("Joelho de Sagitário", "Rukbat", "alSgr"),
+    ("Górgona de Perseu", "Algol", "bePer"),
+    ("Cão", "Sirius", "alCMa"),
+    ("Cabeça do gêmeo seguinte", "Pollux", "beGem"),
+    ("Garra boreal do Escorpião", "Zubeneschamali", "beLib"),
+    ("Cabeça do gêmeo anterior", "Castor", "alGem"),
+    ("Ombro dianteiro de Órion", "Bellatrix", "gaOri"),
+    ("Procyon", "Procyon", "alCMi"),
+    ("Ombro direito de Órion", "Betelgeuse", "alOri"),
+    ("Estrela comum do Cavalo e de Andrômeda", "Alpheratz", "alAnd"),
+    ("Pé direito do Centauro", "Rigil Kentaurus", "alCen"),
+    ("Última do Rio", "Acamar", "th-1Eri"),
+    ("Cauda do Leão", "Denebola", "beLeo"),
+    ("Quadris do Leão", "Zosma", "deLeo"),
+    ("Hidra", "Alphard", "alHya"),
+    ("Híades", "Aldebaran", "alTau"),
+]
+
+
+def calcular_estrelas_fixas(data, hora, fuso):
+    swe.set_ephe_path(PASTA_EPHE)
+    jd_ut, _, _, _ = calcular_jd_ut(data, hora or "12:00", fuso)
+    resultado = {}
+    for descricao, nome, bayer in ESTRELAS_FIXAS:
+        posicao, _, _ = swe.fixstar_ut("," + bayer, jd_ut, swe.FLG_MOSEPH)
+        signo, grau_no_signo = signo_da_posicao(posicao[0])
+        resultado[nome] = {
+            "descricao": descricao,
+            "grau_absoluto": round(posicao[0], 4),
+            "signo": signo,
+            "grau_no_signo": round(grau_no_signo, 4),
+            "latitude": round(posicao[1], 4),
+        }
+    return {"sucesso": True, "jd_ut": round(jd_ut, 5), "estrelas": resultado}
+
+
+@app.route('/api/estrelas', methods=['GET', 'OPTIONS'])
+def estrelas():
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        data = request.args.get('data', '')
+        hora = request.args.get('hora', '')
+        fuso = float(request.args.get('fuso', '0'))
+        return jsonify(calcular_estrelas_fixas(data, hora, fuso)), 200
     except Exception as e:
         return jsonify({"sucesso": False, "erro": str(e)}), 400
